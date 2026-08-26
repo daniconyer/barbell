@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<meta name="apple-mobile-web-app-title" content="Progression" />
+<meta name="mobile-web-app-capable" content="yes" />
+<meta name="theme-color" content="#121212" />
+<title>Barbell Progression Calculator</title>
+<style>
+  :root {
+    --bg: #121212;
+    --surface: #1c1c1e;
+    --surface-2: #232326;
+    --border: rgba(255,255,255,0.08);
+    --text-primary: #f2f2f2;
+    --text-secondary: #b8b8bc;
+    --text-muted: #838388;
+    --accent: #e8734a;
+    --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    --font-mono: "SF Mono", "Menlo", "Consolas", monospace;
+  }
+
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: var(--bg);
+    color: var(--text-primary);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  body {
+    padding: env(safe-area-inset-top, 20px) 16px calc(env(safe-area-inset-bottom, 20px) + 24px) 16px;
+    min-height: 100vh;
+  }
+
+  .wrap {
+    max-width: 480px;
+    margin: 0 auto;
+  }
+
+  h1 {
+    font-size: 20px;
+    font-weight: 600;
+    margin: 8px 0 2px 0;
+    letter-spacing: -0.01em;
+  }
+
+  .subtitle {
+    font-size: 13px;
+    color: var(--text-muted);
+    margin: 0 0 20px 0;
+  }
+
+  .card {
+    background: var(--surface-2);
+    border: 0.5px solid var(--border);
+    border-radius: 14px;
+    padding: 16px 18px;
+    margin-bottom: 12px;
+  }
+
+  .goals-label {
+    font-size: 13px;
+    color: var(--text-secondary);
+    margin-bottom: 12px;
+    font-weight: 500;
+  }
+
+  .goal-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 10px;
+  }
+  .goal-row:last-child { margin-bottom: 0; }
+
+  .goal-row label {
+    font-size: 14px;
+    width: 110px;
+    flex-shrink: 0;
+  }
+
+  .goal-row input {
+    width: 100%;
+    text-align: right;
+    font-family: var(--font-mono);
+    font-size: 16px;
+    background: var(--surface);
+    border: 0.5px solid var(--border);
+    border-radius: 8px;
+    color: var(--text-primary);
+    padding: 8px 10px;
+    -webkit-appearance: none;
+    appearance: none;
+  }
+  .goal-row input:focus {
+    outline: none;
+    border-color: var(--accent);
+  }
+
+  .goal-row .unit {
+    font-size: 13px;
+    color: var(--text-muted);
+    width: 20px;
+    flex-shrink: 0;
+  }
+
+  .week-header {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    margin-bottom: 8px;
+  }
+
+  .week-header .week-name {
+    font-size: 15px;
+    font-weight: 600;
+  }
+
+  .week-header .rpe {
+    font-size: 13px;
+    color: var(--text-muted);
+  }
+
+  table {
+    width: 100%;
+    border-top: 0.5px solid var(--border);
+    border-collapse: collapse;
+    padding-top: 2px;
+  }
+
+  td {
+    padding: 7px 0;
+    font-size: 14px;
+  }
+
+  td.weight {
+    text-align: right;
+    font-family: var(--font-mono);
+    font-weight: 500;
+    font-size: 15px;
+  }
+
+  footer {
+    text-align: center;
+    color: var(--text-muted);
+    font-size: 11px;
+    margin-top: 20px;
+  }
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>Barbell Progression</h1>
+    <p class="subtitle">5-week build to your goal weight</p>
+
+    <div class="card">
+      <div class="goals-label">Goal weight (week 5)</div>
+      <div id="goals"></div>
+    </div>
+
+    <div id="weeks"></div>
+
+    <footer>Only goal weights are editable. Rounded to nearest 5 lb.</footer>
+  </div>
+
+<script>
+  const LIFTS = ['Squat', 'Bench press', 'Deadlift'];
+  const PCTS = {
+    Squat: [0.75, 0.81, 0.87, 0.91, 1.0],
+    'Bench press': [0.77, 0.81, 0.87, 0.91, 1.0],
+    Deadlift: [0.75, 0.81, 0.87, 0.91, 1.0]
+  };
+  const RPE = [5, 6, 7, 8, 9];
+  const START = { Squat: 225, 'Bench press': 155, Deadlift: 275 };
+  const STORAGE_KEY = 'barbell-progression-goals';
+
+  function round5(n) { return Math.round(n / 5) * 5; }
+  function idOf(name) { return name.replace(/\s/g, ''); }
+
+  function loadGoals() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) return JSON.parse(raw);
+    } catch (e) {}
+    return { ...START };
+  }
+
+  function saveGoals(goals) {
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(goals)); } catch (e) {}
+  }
+
+  const goals = loadGoals();
+
+  document.getElementById('goals').innerHTML = LIFTS.map(name =>
+    '<div class="goal-row">' +
+    '<label for="' + idOf(name) + '-goal">' + name + '</label>' +
+    '<input type="number" inputmode="decimal" id="' + idOf(name) + '-goal" value="' + (goals[name] ?? START[name]) + '" min="0" step="5" />' +
+    '<span class="unit">lb</span>' +
+    '</div>'
+  ).join('');
+
+  document.getElementById('weeks').innerHTML = RPE.map((rpe, i) => {
+    const rows = LIFTS.map(name =>
+      '<tr><td>' + name + '</td>' +
+      '<td class="weight" id="' + idOf(name) + '-w' + i + '">' + round5((goals[name] ?? START[name]) * PCTS[name][i]) + ' lb</td></tr>'
+    ).join('');
+    return '<div class="card">' +
+      '<div class="week-header"><span class="week-name">Week ' + (i + 1) + '</span><span class="rpe">RPE ' + rpe + '</span></div>' +
+      '<table>' + rows + '</table>' +
+      '</div>';
+  }).join('');
+
+  function updateAll() {
+    LIFTS.forEach(name => {
+      const goalInput = document.getElementById(idOf(name) + '-goal');
+      let goal = parseFloat(goalInput.value);
+      if (isNaN(goal) || goal < 0) goal = 0;
+      goals[name] = goal;
+      PCTS[name].forEach((p, i) => {
+        document.getElementById(idOf(name) + '-w' + i).textContent = round5(goal * p) + ' lb';
+      });
+    });
+    saveGoals(goals);
+  }
+
+  LIFTS.forEach(name => {
+    document.getElementById(idOf(name) + '-goal').addEventListener('input', updateAll);
+  });
+</script>
+</body>
+</html>
